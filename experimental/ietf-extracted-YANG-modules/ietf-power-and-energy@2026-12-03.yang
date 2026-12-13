@@ -1,0 +1,225 @@
+module ietf-power-and-energy {
+  yang-version 1.1;
+
+  namespace "urn:ietf:params:xml:ns:yang:ietf-power-and-energy";
+  prefix pe;
+
+  import ietf-hardware {
+    prefix hw;
+    reference
+      "RFC 8348: A YANG Data Model for Hardware Management";
+  }
+
+  import ietf-yang-semver {
+    prefix ysv;
+    reference
+      "I-D.ietf-netmod-yang-semver: YANG Semantic Versioning";
+  }
+
+  import ietf-power-and-energy-types {
+    prefix pe-types;
+    reference
+      "RFC XXXX: Power and Energy YANG Module";
+  }
+
+  organization
+    "IETF GREEN Working Group";
+
+  contact
+    "WG Web:  <https://datatracker.ietf.org/wg/green/>
+     WG List: <mailto:green@ietf.org>
+
+     Author:  Benoit Claise
+              <mailto:benoit@everything-ops.net>
+     Author:  Gen Chen
+              <mailto:chengen@huawei.com>
+     Author:  Marisol Palmero
+              <mailto:marisol.ietf@gmail.com>
+     Author:  Jan Lindblad
+              <mailto:jan.lindblad@for.eco>";
+
+  description
+    "This YANG module defines a data model for Power and Energy
+     monitoring and control of devices within or connected to
+     communication networks. The identities, types, and groupings
+     that it uses are defined in the ietf-power-and-energy-types YANG
+     module.
+
+     The capitalized terms used in this module (for example,
+     Power, Energy, Energy Object, Component, Power State,
+     Nameplate Power, and Power Inlet) are defined in
+     I-D.ietf-green-terminology, except Power Cap, which is
+     defined in RFC XXXX.
+
+     The key words 'MUST', 'MUST NOT', 'REQUIRED', 'SHALL', 'SHALL
+     NOT', 'SHOULD', 'SHOULD NOT', 'RECOMMENDED', 'NOT RECOMMENDED',
+     'MAY', and 'OPTIONAL' in this document are to be interpreted as
+     described in BCP 14 (RFC 2119) (RFC 8174) when, and only when,
+     they appear in all capitals, as shown here.
+
+     Copyright (c) 2026 IETF Trust and the persons identified as
+     authors of the code.  All rights reserved.
+
+     Redistribution and use in source and binary forms, with or
+     without modification, is permitted pursuant to, and subject to
+     the license terms contained in, the Revised BSD License set
+     forth in Section 4.c of the IETF Trust's Legal Provisions
+     Relating to IETF Documents
+     (https://trustee.ietf.org/license-info).
+
+     This version of this YANG module is part of RFC XXXX
+     (https://www.rfc-editor.org/info/rfcXXXX); see the RFC itself
+     for full legal notices.";
+
+  // RFC Ed.: update the ysv:version to "1.0.0" at publication
+  // and remove this note.
+  revision 2026-12-03 {
+    ysv:version "0.1.0";
+    description
+      "Initial revision";
+    reference
+      "RFC XXXX: Power and Energy YANG Module";
+  }
+
+  container energy-objects {
+    config false;
+    description
+      "Energy Objects container for Power and Energy attributes.";
+
+    list energy-object {
+      key "id";
+      description
+        "Power and Energy entry for an Energy Object, indexed by
+         Energy Object id. Each entry contains the complete set of
+         Power and Energy attributes for a specific physical
+         component.";
+
+      leaf id {
+        type string;
+        description
+          "An identifier that uniquely identifies the Energy Object";
+      }
+
+      leaf source-component-id {
+        type leafref {
+          path "/hw:hardware/hw:component/hw:name";
+        }
+        description
+          "Reference to the component name in the ietf-hardware
+           model. This leaf creates a direct semantic link between
+           the Power/Energy attributes and the physical component
+           they describe. The name is unique only within a device;
+           for identification across devices, use the 'uuid' leaf
+           of the referenced component.";
+        reference
+          "RFC 8348: A YANG Data Model for Hardware Management";
+      }
+
+      uses pe-types:power-values {
+        refine "power/received/data-source-accuracy" {
+          default "pe-types:accuracy-like-parent";
+        }
+        refine "power/provided/data-source-accuracy" {
+          default "pe-types:accuracy-like-parent";
+        }
+      }
+      uses pe-types:energy-values {
+        refine "energy/received/data-source-accuracy" {
+          default "pe-types:accuracy-like-parent";
+        }
+        refine "energy/provided/data-source-accuracy" {
+          default "pe-types:accuracy-like-parent";
+        }
+      }
+      uses pe-types:certifications;
+
+      container power-state {
+        description
+          "Container for Power State monitoring.";
+        leaf oper {
+          type identityref {
+            base pe-types:power-state;
+          }
+          description
+            "The current operational Power State of this Energy
+             Object, as reported by the device. The leaf reflects the
+             actual observed Power State.";
+        }
+      }
+
+      uses pe-types:relationships;
+    }
+  }
+
+  container energy-control {
+    description
+      "Energy control configuration, mirroring monitored objects.
+       The operational tree ('list energy-object' in
+       /energy-objects) will typically contain a significantly
+       larger number of instances than the configuration tree here.
+       The configuration tree represents the administrator's intent
+       and is limited to explicitly provisioned entries.";
+    container energy-objects {
+      description
+        "Configuration container for the list of administratively
+         provisioned Energy Objects.";
+      list energy-object {
+        key "id";
+        description
+          "Control entry for a specific Energy Object.";
+
+        leaf id {
+          type leafref {
+          path "/energy-objects/energy-object/id";
+          require-instance false;
+        }
+          description
+            "An identifier that uniquely identifies the Energy
+             Object.";
+        }
+        container power-state {
+          description
+            "Container for Power State management.";
+
+          leaf admin {
+            type identityref {
+              base pe-types:power-state;
+            }
+            description
+              "The administratively requested Power State for this
+               Energy Object. This leaf represents the management
+               system intended Power State. When this leaf and the
+               'oper' leaf of the same Energy Object in
+               /energy-objects differ, a transition toward the
+               'admin' Power State is in progress. Absence of a
+               configured value indicates that the Energy Object
+               operates at its default Power State.";
+          }
+        }
+
+        container power-cap {
+          description
+            "Container for the Power Cap of this Energy Object.";
+          leaf limit {
+            type uint64;
+            units "milliwatts";
+            description
+              "The administratively requested upper limit on the
+               Power that this Energy Object may receive. The device
+               enforces it by adjusting the operation of the Energy
+               Object, for example by lowering its clock frequency.
+               Absence of a configured value means that no cap is
+               requested through this module; a cap set outside this
+               module, for example by firmware, can still be
+               enforced. If the requested limit is outside the range
+               that the Energy Object supports, the device enforces
+               the closest supported value. The limit in effect is
+               reported in the power-cap container in
+               /energy-objects.";
+          }
+        }
+      }
+    }
+  }
+}
+
