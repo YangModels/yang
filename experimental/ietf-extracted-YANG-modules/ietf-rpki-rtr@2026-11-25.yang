@@ -6,12 +6,12 @@ module ietf-rpki-rtr {
   import ietf-yang-types {
     prefix yang;
     reference
-      "RFC 9911: Common YANG Data Types";
+      "RFC 9911: Common YANG Data Types, Section 3";
   }
   import ietf-inet-types {
     prefix inet;
     reference
-      "RFC 9911: Common YANG Data Types";
+      "RFC 9911: Common YANG Data Types, Section 4";
   }
   import ietf-routing {
     prefix rt;
@@ -27,7 +27,7 @@ module ietf-rpki-rtr {
   import iana-crypt-hash {
     prefix ianach;
     reference
-      "RFC 7317: A YANG Data Model for System Management";
+      "https://www.iana.org/assignments/iana-crypt-hash";
   }
   import ietf-ssh-client {
     prefix sshc;
@@ -44,12 +44,22 @@ module ietf-rpki-rtr {
     reference
       "RFC 8177: YANG Data Model for Key Chains";
   }
+  import iana-rpki-pdu {
+    prefix rpki-pdu;
+    reference
+      "https://www.iana.org/assignments/iana-rpki-pdu";
+  }
+  import iana-rpki-error {
+    prefix rpki-error;
+    reference
+      "https://www.iana.org/assignments/iana-rpki-error";
+  }
 
   organization
     "IETF Secure Inter-Domain Routing Operations (SIDROPS)
      Working Group";
   contact
-    "WG Web:   <https://datatracker.ietf.org/wg/sidrops/>
+    "WG Web:   https://datatracker.ietf.org/wg/sidrops
      WG List:  SIDROPS <mailto:sidrops@ietf.org>
 
      Editor:   Yisong Liu
@@ -67,7 +77,7 @@ module ietf-rpki-rtr {
      Editor:   Di Ma
                <mailto:madi@zdns.cn>";
   description
-    "This module describes a YANG model for the Resource Public
+    "This module describes a YANG module for the Resource Public
      Key Infrastructure (RPKI) to Router (RTR) protocol management.
 
      The key words 'MUST', 'MUST NOT', 'REQUIRED', 'SHALL', 'SHALL
@@ -93,11 +103,41 @@ module ietf-rpki-rtr {
      This version of this YANG module is part of RFC XXXX; see the
      RFC itself for full legal notices.";
 
-  revision 2026-10-15 {
+  revision 2026-11-25 {
     description
       "Initial Version";
     reference
-      "RFC XXXX: YANG Data Model for RPKI to Router Protocol";
+      "RFC XXXX: A YANG Data Model for Resource Public Key
+                 Infrastructure (RPKI) to Router Protocol";
+  }
+
+  feature router-key {
+    description
+      "The implementation supports Router Key records received
+       from the RPKI cache server.";
+    reference
+      "RFC 8210: The Resource Public Key Infrastructure
+                 (RPKI) to Router Protocol, Version 1";
+  }
+
+  feature aspa {
+    description
+      "The implementation supports Autonomous System Provider
+       Authorization (ASPA) records received from the
+       RPKI cache server.";
+    reference
+      "RFC ZZZZ: The Resource Public Key Infrastructure
+                 (RPKI) to Router Protocol, Version 2";
+  }
+
+  feature ccr {
+    description
+      "The implementation supports Canonical Cache Representation
+       (CCR) state hashing for records received from the RPKI
+       cache server.";
+    reference
+      "RFC YYYY: A Profile for Resource Public Key Infrastructure
+                 (RPKI) Canonical Cache Representation (CCR)";
   }
 
   identity rpki-rtr {
@@ -106,71 +146,112 @@ module ietf-rpki-rtr {
       "RTR protocol.";
   }
 
+  identity over-threshold-action {
+    description
+      "Base identity for the action to be taken when the number of
+       received records of the corresponding type exceeds the
+       threshold defined by 'max-number' and
+       'threshold-percentage'.";
+  }
+
+  identity alert-only {
+    base over-threshold-action;
+    description
+      "Generates alert messages when the threshold is exceeded,
+       without discarding records or resetting the session.
+
+       The specific mechanism used to generate and deliver the
+       alert (e.g., a log entry, a syslog message, a NETCONF or
+       RESTCONF notification, or any other alarm or reporting
+       mechanism supported by the implementation) is a matter
+       for each implementation.";
+  }
+
+  identity discard {
+    base over-threshold-action;
+    description
+      "Discards the excess records.";
+  }
+
+  identity reconnect {
+    base over-threshold-action;
+    description
+      "Disconnects from the RPKI cache server and tries to
+       reconnect after the reconnection timer expires.";
+  }
+
+  identity idle-forever {
+    base over-threshold-action;
+    description
+      "Disconnects from the RPKI cache server forever.";
+  }
+
   grouping records-limit {
     description
-      "Limit of records that can be received from the RPKI
+      "Limit of records that can be received from an RPKI
        cache server.";
     leaf max-number {
       type uint64;
       description
-        "Configures the maximum number of records that can be
+        "Indicates the maximum number of records that can be
          received from the RPKI cache server.";
     }
     leaf threshold-percentage {
       type rt-types:percentage;
       units "percent";
       description
-        "Configures the threshold percentage for record maximum
-         number.";
+        "Specifies the threshold percentage for record maximum
+         number.
+
+         When the number of records of the corresponding type
+         received from the RPKI cache server reaches this
+         percentage of 'max-number', the action configured in
+         'over-threshold-action' is applied.
+
+         If this leaf is not configured, the record count
+         threshold is not applied and only 'max-number' is
+         enforced.";
     }
     leaf over-threshold-action {
-      type enumeration {
-        enum alert-only {
-          description
-            "Generates alert messages.";
-        }
-        enum discard {
-          description
-            "Discards excess records.";
-        }
-        enum reconnect {
-          description
-            "Disconnects with the RPKI cache server,
-             and tries to reconnect after reconnection
-             timer expires.";
-        }
-        enum idle-forever {
-          description
-            "Disconnects with the RPKI cache server
-             forever.";
-        }
+      type identityref {
+        base over-threshold-action;
       }
       description
-        "The action to taken when record number exceeds
-         threshold.";
+        "The action to be taken when the record count for the
+         corresponding record type exceeds the threshold derived
+         from 'max-number' and 'threshold-percentage'.
+
+         When set to 'alert-only', the implementation generates
+         an alert as described for that identity.  How the alert
+         is generated and delivered is implementation-specific
+         and outside the scope of this module.
+
+         New actions can be added by deriving new identities
+         from the base 'over-threshold-action' identity without
+         modifying this module.";
     }
   }
 
   augment "/rt:routing/rt:control-plane-protocols/"
         + "rt:control-plane-protocol" {
-    when "derived-from-or-self(rt:type, 'rpki-rtr')" {
+    when "derived-from-or-self(rt:type, 'rpki-rtr:rpki-rtr')" {
       description
         "This augmentation is valid for a routing protocol
          instance of RTR.";
     }
     description
-      "RTR protocol augmentation of ietf-routing module
-       control-plane-protocol.";
+      "RTR protocol augmentation of the 'ietf-routing' module
+       control plane protocol.";
     container rpki-rtr {
       description
-        "Configuration parameters for the RTR protocol.";
+        "Data nodes for the RTR protocol.";
       container sessions {
         description
           "Parameters of RPKI sessions to cache servers.";
         list session {
           key "server-address";
           description
-            "Each entry contains parameters for a RPKI session
+            "Each entry contains parameters for an RPKI session
              identified by the 'server-address' key.";
           leaf server-address {
             type inet:ip-address;
@@ -181,8 +262,9 @@ module ietf-rpki-rtr {
           }
           leaf server-port {
             type inet:port-number;
+            default 323;
             description
-              "The remote port for the connection
+              "The remote port number for the connection
                to the RPKI cache server.";
           }
           leaf local-address {
@@ -194,30 +276,50 @@ module ietf-rpki-rtr {
               "The local IP (either IPv4 or IPv6) address to use for
                the connection to the RPKI cache server. This may be
                expressed as either an IP address or reference to the
-               name of an interface.";
+               name of an interface.
+
+               The local address must belong to the same address
+               family as the 'server-address' leaf (both IPv4 or
+               both IPv6).  A mismatch between the two address
+               families is treated as an anomaly: the connection
+               cannot be established, and the implementation should
+               log the condition (and raise an alarm where
+               supported) and should not treat the session as
+               operational until the configuration is corrected.";
           }
           leaf local-port {
             type inet:port-number;
             description
-              "The local port for the connection
-               to the RPKI cache server.";
+              "The local port number for the connection to the RPKI
+               cache server.
+
+               If this leaf is not configured, no default value
+               is assumed: the implementation lets the local
+               transport stack select an ephemeral source port
+               for the connection.";
           }
           leaf enabled {
             type boolean;
             default "true";
             description
-              "Whether the RPKI cache server is enabled.";
+              "Whether the RPKI cache server is enabled (when set
+               to 'true') or disabled (when set to 'false').";
           }
           leaf preference {
             type uint32;
             description
               "The router's preference to connect to that cache.
                The lower the value, the more preferred.";
+            reference
+              "RFC 8210: The Resource Public Key Infrastructure
+                         (RPKI) to Router Protocol, Version 1,
+                         Section 10";
           }
-          leaf description {
+          leaf server-description {
             type string;
             description
-              "Textual description of the RPKI cache server.";
+              "Records a textual description of the RPKI cache
+               server.";
           }
           leaf reconnect-interval {
             type uint32 {
@@ -225,7 +327,16 @@ module ietf-rpki-rtr {
             }
             units "minutes";
             description
-              "Time interval for the reconnection timer.";
+              "Time interval for the reconnection timer.
+
+               The value range '1..30000' is defined by this
+               module, not by the RTR protocol itself. The
+               reconnection timer is related to the retry
+               behavior of the RTR protocol.";
+            reference
+              "RFC 8210: The Resource Public Key Infrastructure
+                         (RPKI) to Router Protocol, Version 1,
+                         Section 6";
           }
           leaf session-state {
             type enumeration {
@@ -242,24 +353,47 @@ module ietf-rpki-rtr {
                 description
                   "The session is up.";
               }
-              enum ex-incr {
+              enum exchange-incremental {
                 description
                   "Incremental update of records in progress.";
               }
-              enum ex-full {
+              enum exchange-full {
                 description
                   "Full update of records in progress.";
               }
             }
             config false;
             description
-              "The session state.";
+              "The session state.
+
+               These states are defined by this module and are
+               not enumerated in the RTR protocol specification
+               itself. Their semantics correspond to the RTR
+               protocol sequences (start/restart, incremental
+               update, and full update) described in RFC 8210,
+               Section 8.";
+            reference
+              "RFC 8210: The Resource Public Key Infrastructure
+                         (RPKI) to Router Protocol, Version 1,
+                         Section 8";
           }
           leaf enable-authentication {
             type boolean;
             default "false";
             description
-              "Whether the session is secured.";
+              "Specifies whether the session is secured. It is
+               enabled when set to 'true' and disabled when set to
+               'false'.
+
+               Authentication is disabled by default because there
+               is no single transport that provides authentication
+               and integrity protection on all platforms, so the
+               protocol requires unprotected transport to be
+               implemented.";
+            reference
+              "RFC 8210: The Resource Public Key Infrastructure
+                         (RPKI) to Router Protocol, Version 1,
+                         Section 9";
           }
           container authentication {
             when "../enable-authentication = 'true'";
@@ -273,7 +407,7 @@ module ietf-rpki-rtr {
                 leaf md5-password {
                   type ianach:crypt-hash;
                   description
-                    "The password for md5 authentication.";
+                    "The password for MD5 authentication.";
                 }
                 description
                   "Uses TCP-MD5 to secure the session.";
@@ -302,11 +436,12 @@ module ietf-rpki-rtr {
           }
           container vrp-limit {
             description
-              "Limit of Validated ROA Payload records that can be
-               received from the RPKI cache server.";
+              "Limit of Validated ROA Payload (VRP) records that can
+               be received from the RPKI cache server.";
             uses records-limit;
           }
           container aspa-limit {
+            if-feature aspa;
             description
               "Limit of Autonomous System Provider Authorization
                (ASPA) records that can be received from the RPKI
@@ -336,12 +471,14 @@ module ietf-rpki-rtr {
                  prefixes received from the RPKI cache server.";
             }
             leaf router-key-records {
+              if-feature router-key;
               type yang:zero-based-counter64;
               description
                 "The number of Router Keys received from the RPKI
                  cache server.";
             }
             leaf aspa-records {
+              if-feature aspa;
               type yang:zero-based-counter64;
               description
                 "The number of ASPAs received from the RPKI
@@ -359,12 +496,36 @@ module ietf-rpki-rtr {
                 "The total number of messages transmitted to the
                  RPKI cache server.";
             }
+            leaf discontinuity-time {
+              type yang:date-and-time;
+              description
+                "The time on the most recent occasion at which any
+                 one or more of this RPKI-RTR session's counters
+                 suffered a discontinuity.
+
+                 If no such discontinuities have occurred since the
+                 last re-initialization of the session, then this
+                 node contains the time when the session was last
+                 re-initialized or the session was established.";
+            }
           }
           container connection-data {
             config false;
             description
               "State information relating to the connection
-               with the RPKI cache server.";
+               with the RPKI cache server.
+
+               These timestamps in this container can be correlated
+               with the 'refresh-interval' and 'expire-interval' in
+               the 'protocol-data' container to detect anomalies:
+               for example, if no new End of Data is received
+               within the 'refresh-interval', the data have not
+               been refreshed, and they must not be used past
+               the 'expire-interval'.";
+            reference
+              "RFC 8210: The Resource Public Key Infrastructure
+                         (RPKI) to Router Protocol, Version 1,
+                         Section 6";
             leaf flaps {
               type uint32;
               description
@@ -375,10 +536,12 @@ module ietf-rpki-rtr {
               type yang:date-and-time;
               description
                 "The date and time the RPKI-RTR session last
-                 transitioned in or out of the UP state.";
+                 transitioned into or out of the 'establish'
+                 state of the 'session-state' leaf (i.e., the
+                 session coming up or going down).";
               reference
                 "RFC 6810: The Resource Public Key Infrastructure
-                           (RPKI) to Router Protocol";
+                           (RPKI) to Router Protocol, Section 6";
             }
             leaf last-update-sync {
               type yang:date-and-time;
@@ -407,7 +570,8 @@ module ietf-rpki-rtr {
             leaf last-eod-received {
               type yang:date-and-time;
               description
-                "The date and time the last EOD was received.";
+                "The date and time the last End of Data (EOD) was
+                 received.";
             }
             leaf last-config-change {
               type yang:date-and-time;
@@ -436,7 +600,14 @@ module ietf-rpki-rtr {
             leaf error-reason {
               type string;
               description
-                "Reason for error in connection.";
+                "A human-readable reason for the most recent
+                 connection error, as recorded by the local
+                 implementation. This leaf is updated whenever
+                 a connection error occurs, and it holds the
+                 reason for the last such error; it is not
+                 present when no connection error has been
+                 observed since the session was established or
+                 last reset.";
             }
           }
           container protocol-data {
@@ -454,6 +625,7 @@ module ietf-rpki-rtr {
               type uint32 {
                 range "1..86400";
               }
+              units "seconds";
               default 3600;
               description
                 "Number of seconds a router waits in between
@@ -470,6 +642,7 @@ module ietf-rpki-rtr {
               type uint32 {
                 range "1..7200";
               }
+              units "seconds";
               default 600;
               description
                 "Number of seconds between poll error and cache
@@ -485,6 +658,7 @@ module ietf-rpki-rtr {
               type uint32 {
                 range "600..172800";
               }
+              units "seconds";
               default 7200;
               description
                 "Number of seconds to retain data synced from
@@ -498,15 +672,28 @@ module ietf-rpki-rtr {
             }
             leaf hold-interval {
               type uint32;
+              units "seconds";
               description
                 "Maximum number of seconds to wait without receiving
                  any RTR PDUs from the cache server before tearing
                  down the RTR session. Any incoming PDU resets this
-                 timer. The hold-interval value must be at least
+                 timer. The hold-interval value MUST be at least
                  twice the configured refresh-interval. If not
                  configured, implementations should choose a value
                  that is at least twice the configured
-                 refresh-interval.";
+                 refresh-interval.
+
+                 The rule that the hold-interval must be at least
+                 twice the refresh-interval is defined by this
+                 module, not by the RTR protocol itself. The
+                 notion of tearing down a session that is no
+                 longer exchanging PDUs is related to the
+                 handling of a transport stall; see RFC ZZZZ,
+                 Section 9.";
+              reference
+                "RFC ZZZZ: The Resource Public Key Infrastructure
+                           (RPKI) to Router Protocol, Version 2,
+                           Section 9";
             }
             leaf protocol-version {
               type uint8;
@@ -554,9 +741,10 @@ module ietf-rpki-rtr {
                  that cache instance will generate.";
               reference
                 "RFC 6810: The Resource Public Key Infrastructure
-                           (RPKI) to Router Protocol
+                           (RPKI) to Router Protocol, Section 5.1
                  RFC 8210: The Resource Public Key Infrastructure
-                           (RPKI) to Router Protocol, Version 1";
+                           (RPKI) to Router Protocol, Version 1,
+                           Section 5.1";
             }
             leaf serial-full {
               type uint32;
@@ -568,9 +756,10 @@ module ietf-rpki-rtr {
                  query.";
               reference
                 "RFC 6810: The Resource Public Key Infrastructure
-                           (RPKI) to Router Protocol
+                           (RPKI) to Router Protocol, Section 5.4
                  RFC 8210: The Resource Public Key Infrastructure
-                           (RPKI) to Router Protocol, Version 1";
+                           (RPKI) to Router Protocol, Version 1,
+                           Section 5.4";
             }
             leaf serial-incremental {
               type uint32;
@@ -582,9 +771,10 @@ module ietf-rpki-rtr {
                  incremental query.";
               reference
                 "RFC 6810: The Resource Public Key Infrastructure
-                           (RPKI) to Router Protocol
+                           (RPKI) to Router Protocol, Section 5.3
                  RFC 8210: The Resource Public Key Infrastructure
-                           (RPKI) to Router Protocol, Version 1";
+                           (RPKI) to Router Protocol, Version 1,
+                           Section 5.3";
             }
           }
           container pdu-counters {
@@ -592,145 +782,77 @@ module ietf-rpki-rtr {
             description
               "Counters of RTR PDUs exchanged with the RPKI cache
                server, by PDU type.";
-            leaf serial-notify {
-              type yang:zero-based-counter64;
+            list pdu-counter {
+              key "pdu";
               description
-                "Serial Notify (PDU Type 0) count.";
+                "One entry per RTR PDU type. Each instance
+                 reports the number of PDUs of the given
+                 type exchanged with the RPKI cache server.
+                 Keys are taken from the IANA 'rpki-rtr-pdu'
+                 registry.";
+              leaf pdu {
+                type rpki-pdu:rpki-pdu-type;
+                description
+                  "The RTR PDU type this counter applies to.";
+              }
+              leaf counter {
+                type yang:zero-based-counter64;
+                description
+                  "Number of PDUs of the PDU type identified by the
+                   'pdu' key exchanged with the RPKI cache server.";
+              }
             }
-            leaf serial-query {
-              type yang:zero-based-counter64;
+            leaf discontinuity-time {
+              type yang:date-and-time;
               description
-                "Serial Query (PDU Type 1) count.";
-            }
-            leaf reset-query {
-              type yang:zero-based-counter64;
-              description
-                "Reset Query (PDU Type 2) count.";
-            }
-            leaf cache-response {
-              type yang:zero-based-counter64;
-              description
-                "Cache Response (PDU Type 3) count.";
-            }
-            leaf ipv4-prefix {
-              type yang:zero-based-counter64;
-              description
-                "IPv4 Prefix (PDU Type 4) count.";
-            }
-            leaf ipv6-prefix {
-              type yang:zero-based-counter64;
-              description
-                "IPv6 Prefix (PDU Type 6) count.";
-            }
-            leaf end-of-data {
-              type yang:zero-based-counter64;
-              description
-                "End of Data (PDU Type 7) count.";
-            }
-            leaf cache-reset {
-              type yang:zero-based-counter64;
-              description
-                "Cache Reset (PDU Type 8) count.";
-            }
-            leaf router-key {
-              type yang:zero-based-counter64;
-              description
-                "Router Key (PDU Type 9) count.";
-            }
-            leaf aspa {
-              type yang:zero-based-counter64;
-              description
-                "ASPA (PDU Type 11) count.";
+                "The time on the most recent occasion at which any
+                 one or more of this RPKI-RTR session's counters
+                 suffered a discontinuity.
+
+                 If no such discontinuities have occurred since the
+                 last re-initialization of the session, then this
+                 node contains the time when the session was last
+                 re-initialized or the session was established.";
             }
           }
           container error-pdu-counters {
             config false;
             description
               "Counters of Error Report PDUs exchanged with the
-               RPKI cache server, by error code.";
-            leaf corrupt-data {
-              type yang:zero-based-counter64;
+               RPKI cache server, by error type.";
+            list error-pdu-counter {
+              key "error";
               description
-                "Corrupt Data (Error Code 0) Error Report PDU
-                 count.";
+                "One entry per Error Report PDU error type.  Each
+                 instance reports the number of Error Report PDUs
+                 of the given error type exchanged with the RPKI
+                 cache server.  Keys are taken from the IANA
+                 'rpki-rtr-error' registry.";
+              leaf error {
+                type rpki-error:rpki-error-type;
+                description
+                  "The Error Report PDU error type this counter
+                   applies to.";
+              }
+              leaf counter {
+                type yang:zero-based-counter64;
+                description
+                  "Number of Error Report PDUs of the error type
+                   identified by the 'error' key exchanged with
+                   the RPKI cache server.";
+              }
             }
-            leaf internal-error {
-              type yang:zero-based-counter64;
+            leaf discontinuity-time {
+              type yang:date-and-time;
               description
-                "Internal Error (Error Code 1) Error Report PDU
-                 count.";
-            }
-            leaf no-data-available {
-              type yang:zero-based-counter64;
-              description
-                "No Data Available (Error Code 2) Error Report PDU
-                 count.";
-            }
-            leaf invalid-request {
-              type yang:zero-based-counter64;
-              description
-                "Invalid Request (Error Code 3) Error Report PDU
-                 count.";
-            }
-            leaf unsupported-protocol-version {
-              type yang:zero-based-counter64;
-              description
-                "Unsupported Protocol Version (Error Code 4) Error
-                 Report PDU count.";
-            }
-            leaf unsupported-pdu-type {
-              type yang:zero-based-counter64;
-              description
-                "Unsupported PDU Type (Error Code 5) Error Report
-                 PDU count.";
-            }
-            leaf withdrawal-unknown-record {
-              type yang:zero-based-counter64;
-              description
-                "Withdrawal of Unknown Record (Error Code 6) Error
-                 Report PDU count.";
-            }
-            leaf duplicate-announcement-received {
-              type yang:zero-based-counter64;
-              description
-                "Duplicate Announcement Received (Error Code 7)
-                 Error Report PDU count.";
-            }
-            leaf unexpected-protocol-version {
-              type yang:zero-based-counter64;
-              description
-                "Unexpected Protocol Version (Error Code 8) Error
-                 Report PDU count.";
-            }
-            leaf aspa-provider-list-error {
-              type yang:zero-based-counter64;
-              description
-                "ASPA Provider List Error (Error Code 9) Error
-                 Report PDU count.";
-            }
-            leaf transport-failure {
-              type yang:zero-based-counter64;
-              description
-                "Transport Failure (Error Code 10) Error Report
-                 PDU count.";
-            }
-            leaf ordering-error {
-              type yang:zero-based-counter64;
-              description
-                "Ordering Error (Error Code 11) Error Report PDU
-                 count.";
-            }
-            leaf cache-restart {
-              type yang:zero-based-counter64;
-              description
-                "Cache Restart (Error Code 12) Error Report PDU
-                 count.";
-            }
-            leaf cache-shutdown {
-              type yang:zero-based-counter64;
-              description
-                "Cache Shutdown (Error Code 13) Error Report PDU
-                 count.";
+                "The time on the most recent occasion at which any
+                 one or more of this RPKI-RTR session's counters
+                 suffered a discontinuity.
+
+                 If no such discontinuities have occurred since the
+                 last re-initialization of the session, then this
+                 node contains the time when the session was last
+                 re-initialized or the session was established.";
             }
           }
         }
