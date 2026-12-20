@@ -1,0 +1,453 @@
+module ietf-rpki-table {
+  yang-version 1.1;
+  namespace "urn:ietf:params:xml:ns:yang:ietf-rpki-table";
+  prefix rpki-table;
+
+  import ietf-yang-types {
+    prefix yang;
+    reference
+      "RFC 9911: Common YANG Data Types, Section 3";
+  }
+  import ietf-inet-types {
+    prefix inet;
+    reference
+      "RFC 9911: Common YANG Data Types, Section 4";
+  }
+  import ietf-routing {
+    prefix rt;
+    reference
+      "RFC 8349: A YANG Data Model for Routing Management
+                 (NMDA Version)";
+  }
+
+  import ietf-rpki-rtr {
+    prefix rpki-rtr;
+    reference
+      "RFC XXXX: A YANG Data Model for Resource Public Key
+                 Infrastructure (RPKI) to Router Protocol";
+  }
+  organization
+    "IETF Secure Inter-Domain Routing Operations (SIDROPS)
+     Working Group";
+  contact
+    "WG Web:   https://datatracker.ietf.org/wg/sidrops
+     WG List:  SIDROPS <mailto:sidrops@ietf.org>
+
+     Editor:   Yisong Liu
+               <mailto:liuyisong@chinamobile.com>
+     Editor:   Changwang Lin
+               <mailto:linchangwang.04414@h3c.com>
+     Editor:   Haibo Wang
+               <mailto:rainsword.wang@huawei.com>
+     Editor:   Jishnu Roy
+               <mailto:jishnu.roy@hpe.com>
+     Editor:   Jeffrey Haas
+               <mailto:jeffrey.haas@hpe.com>
+     Editor:   Hongwei Liu
+               <mailto:liu.hongwei3@zte.com.cn>
+     Editor:   Di Ma
+               <mailto:madi@zdns.cn>";
+  description
+    "This module describes a YANG module for managing the Resource
+     Public Key Infrastructure (RPKI) data tables on a router,
+     namely the Validated ROA Payload (VRP) tables, the Router Key
+     tables, and the Autonomous System Provider Authorization
+     (ASPA) tables that a router obtains and maintains from the RPKI
+     cache server via the RPKI to Router (RTR) protocol. It
+     augments the routing data model with these read-only tables and
+     their statistics.
+
+     The key words 'MUST', 'MUST NOT', 'REQUIRED', 'SHALL', 'SHALL
+     NOT', 'SHOULD', 'SHOULD NOT', 'RECOMMENDED', 'NOT RECOMMENDED',
+     'MAY', and 'OPTIONAL' in this document are to be interpreted as
+     described in BCP 14 (RFC 2119) (RFC 8174) when, and only when,
+     they appear in all capitals, as shown here.
+
+     Copyright (c) 2026 IETF Trust and the persons identified as
+     authors of the code. All rights reserved.
+
+     Redistribution and use in source and binary forms, with or
+     without modification, is permitted pursuant to, and subject to
+     the license terms contained in, the Revised BSD License set
+     forth in Section 4.c of the IETF Trust's Legal Provisions
+     Relating to IETF Documents
+     (https://trustee.ietf.org/license-info).
+
+     All revisions of IETF and IANA published modules can be found
+     at the YANG Parameters registry group
+     (https://www.iana.org/assignments/yang-parameters).
+
+     This version of this YANG module is part of RFC XXXX; see the
+     RFC itself for full legal notices.";
+
+  revision 2026-11-25 {
+    description
+      "Initial Version";
+    reference
+      "RFC XXXX: A YANG Data Model for Resource Public Key
+                 Infrastructure (RPKI) to Router Protocol";
+  }
+
+  typedef ipv4-prefix-length {
+    type uint8 {
+      range "0..32";
+    }
+    description
+      "IPv4 Prefix Length.";
+  }
+
+  typedef ipv6-prefix-length {
+    type uint8 {
+      range "0..128";
+    }
+    description
+      "IPv6 Prefix Length.";
+  }
+
+  typedef subject-key-id {
+    type binary {
+      length "20";
+    }
+    description
+      "Subject Key Identifier.";
+  }
+
+  typedef ccr-hash {
+    type binary {
+      length "32";
+    }
+    description
+      "Canonical Cache Representation (CCR) state hash.
+
+       This represents a 256-bit SHA-256 hash of the canonical
+       representation of RPKI data.
+
+       The hash provides a compact, verifiable representation
+       of the complete state of RPKI validation data, enabling
+       efficient synchronization and consistency verification
+       between caches.";
+    reference
+      "RFC YYYY: A Profile for Resource Public Key Infrastructure
+                 (RPKI) Canonical Cache Representation (CCR)";
+  }
+
+  grouping aspa-overall-records {
+    description
+      "ASPA records received from all RPKI cache servers.";
+    reference
+      "RFC ZZZZ: The Resource Public Key Infrastructure (RPKI) to
+                 Router Protocol, Version 2";
+    list aspa {
+      key "customer-asn";
+      description
+        "An entry for ASPA.";
+      leaf customer-asn {
+        type inet:as-number;
+        description
+          "The AS number of a customer.";
+      }
+      leaf server-address {
+        type inet:ip-address;
+        description
+          "IP address of the RPKI cache server.";
+      }
+      list provider-asn {
+        key "asn";
+        description
+          "Providers of the customer.";
+        leaf asn {
+          type inet:as-number;
+          description
+            "The AS number of a provider.";
+        }
+      }
+    }
+  }
+
+  grouping vrp-record-counters {
+    description
+      "Statistics on the number of Validated ROA Payload records
+       held in a VRP table. They apply to both the IPv4 and IPv6
+       subtrees of the table.";
+    leaf total-records {
+      type yang:gauge32;
+      description
+        "Total number of Validated ROA Payload records currently
+         held. As a gauge, it reflects the current size of the
+         table and increases or decreases as records are added or
+         deleted; it is not a cumulative count.";
+    }
+    leaf records-added {
+      type yang:counter64;
+      description
+        "Number of Validated ROA Payload records cumulatively
+         added.";
+    }
+    leaf records-deleted {
+      type yang:counter64;
+      description
+        "Number of Validated ROA Payload records cumulatively
+         deleted.";
+    }
+    leaf discontinuity-time {
+      type yang:date-and-time;
+      description
+        "The time on the most recent occasion at which any one or
+         more of this table's counters suffered a discontinuity,
+         e.g., when the counters were reset following a session
+         resynchronization.
+
+         If no such discontinuities have occurred since the last
+         re-initialization of the RPKI-RTR session associated with
+         this table, then this node contains the time when the
+         session was last re-initialized or established.";
+    }
+  }
+
+  augment "/rt:routing" {
+    description
+      "RPKI tables augmentation of ietf-routing module.";
+    container vrp-tables {
+      config false;
+      description
+        "List of tables containing Validated ROA Payloads
+         received from all RPKI cache servers.";
+      list vrp-table {
+        key "name";
+        description
+          "Table of Validated ROA Payloads received from
+           a RPKI cache server.";
+        leaf name {
+          type string;
+          description
+            "Name of the Validated ROA Payload table.";
+        }
+        leaf ccr-roapayloadstate-hash {
+          if-feature rpki-rtr:ccr;
+          type ccr-hash;
+          description
+            "CCR state hash for the ROA payload.
+
+             This hash represents the canonical state of this
+             specific ROA entry as defined in the CCR specification.
+             It is optional and can be used to verify the integrity
+             and consistency of ROA data originating from the RPKI
+             cache.";
+          reference
+            "RFC YYYY: A Profile for Resource Public Key
+                       Infrastructure (RPKI) Canonical Cache
+                       Representation (CCR)";
+        }
+        container ipv4 {
+          description
+            "Container for IPv4 Validated ROA Payloads table.";
+          container vrps {
+            config false;
+            description
+              "IPv4 Validated ROA Payloads received from the RPKI
+               cache server.";
+            list vrp {
+              key "prefix max-len asn source";
+              description
+                "An entry of IPv4 Validated ROA Payload.";
+              leaf prefix {
+                type inet:ipv4-prefix;
+                description
+                  "The IPv4 prefix of the IPv4 Validated ROA
+                   Payload.";
+              }
+              leaf max-len {
+                type ipv4-prefix-length;
+                description
+                  "The maximum length of a more-specific IPv4 prefix
+                   that is still covered by this Validated ROA
+                   Payload, i.e. the upper bound of the
+                   prefix-length range '[prefix-length .. max-len]'
+                   used for origin validation.
+
+                   This value must be greater than or equal to the
+                   length of the 'prefix' leaf in the same 'vrp'
+                   list entry.";
+              }
+              leaf asn {
+                type inet:as-number;
+                description
+                  "The origin AS number of the IPv4 Validated ROA
+                   Payload.";
+              }
+              leaf source {
+                type union {
+                  type inet:ip-address;
+                  type string;
+                }
+                description
+                  "The source of the record in this record-set.
+                   Either the IP address of the RPKI cache server
+                   that provided the record, or a string
+                   identifying a source file of static records.";
+              }
+            }
+          }
+          uses vrp-record-counters;
+        }
+        container ipv6 {
+          description
+            "Container for IPv6 Validated ROA Payloads table.";
+          container vrps {
+            description
+              "IPv6 Validated ROA Payloads received from the RPKI
+               cache server.";
+            list vrp {
+              key "prefix max-len asn source";
+              description
+                "An entry for IPv6 Validated ROA Payload.";
+              leaf prefix {
+                type inet:ipv6-prefix;
+                description
+                  "The IPv6 prefix of the IPv6 Validated ROA
+                   Payload.";
+              }
+              leaf max-len {
+                type ipv6-prefix-length;
+                description
+                  "The maximum length of a more-specific IPv6 prefix
+                   that is still covered by this Validated ROA
+                   Payload, i.e. the upper bound of the
+                   prefix-length range '[prefix-length .. max-len]'
+                   used for origin validation.
+
+                   This value MUST be greater than or equal to the
+                   length of the 'prefix' leaf in the same 'vrp'
+                   list entry.";
+              }
+              leaf asn {
+                type inet:as-number;
+                description
+                  "The origin AS number of the IPv6 Validated ROA
+                   Payload.";
+              }
+              leaf source {
+                type union {
+                  type inet:ip-address;
+                  type string;
+                }
+                description
+                  "The source of the record in this record-set.
+                   Either the IP address of the RPKI cache server
+                   that provided the record, or a string
+                   identifying a source file of static records.";
+              }
+            }
+          }
+          uses vrp-record-counters;
+        }
+      }
+    }
+    container router-key-tables {
+      if-feature rpki-rtr:router-key;
+      config false;
+      description
+        "List of Router Key table received from all RPKI cache
+         servers.";
+      list router-key-table {
+        key "name";
+        description
+          "Table of Router Keys received from a RPKI cache
+           server.";
+        leaf name {
+          type string;
+          description
+            "Name of the Router Key table.";
+        }
+        leaf ccr-routerkeystate-hash {
+          if-feature rpki-rtr:ccr;
+          type ccr-hash;
+          description
+            "CCR state hash for the Router Key payload.
+
+             This hash represents the canonical state of this
+             specific Router Key entry as defined in the CCR
+             specification. It is optional and can effectively
+             verify the consistency of BGPsec Router Key data
+             derived from the RPKI cache.";
+          reference
+            "RFC YYYY: A Profile for Resource Public Key
+                       Infrastructure (RPKI) Canonical Cache
+                       Representation (CCR)";
+        }
+        container router-keys {
+          description
+            "Router Keys received from the RPKI cache server.";
+          list router-key {
+            key "ski asn key server-address";
+            description
+              "An entry for Router Key.";
+            leaf ski {
+              type subject-key-id;
+              description
+                "A Router Key's Subject Key Identifier (SKI).";
+              reference
+                "RFC 6487: A Profile for X.509 PKIX Resource
+                           Certificates";
+            }
+            leaf asn {
+              type inet:as-number;
+              description
+                "The AS number of the router which the key
+                 belongs to.";
+            }
+            leaf key {
+              type binary;
+              description
+                "A Router Key's subjectPublicKeyInfo value, as
+                 described in Section 3.1.1 of RFC 8608, encoded
+                 using ASN.1 Distinguished Encoding Rules (DER).";
+              reference
+                "RFC 8608: BGPsec Algorithms, Key Formats, and
+                           Signature Formats";
+            }
+            leaf server-address {
+              type inet:ip-address;
+              description
+                "IP address of the RPKI cache server.";
+            }
+          }
+        }
+      }
+    }
+    container aspa-tables {
+      if-feature rpki-rtr:aspa;
+      config false;
+      description
+        "List of tables of ASPAs received from all RPKI cache
+         servers.";
+      list aspa-table {
+        key "name";
+        description
+          "Table of ASPAs received from a RPKI cache server.";
+        leaf name {
+          type string;
+          description
+            "Name of the ASPA table.";
+        }
+        leaf ccr-aspapayloadstate-hash {
+          if-feature rpki-rtr:ccr;
+          type ccr-hash;
+          description
+            "CCR state hash for the ASPA payload.
+
+             This hash represents the canonical state of this
+             specific ASPA entry as defined in the CCR
+             specification. It is optional and facilitates
+             consistency checking for AS path validation data
+             originating from the RPKI cache.";
+          reference
+            "RFC YYYY: A Profile for Resource Public Key
+                       Infrastructure (RPKI) Canonical Cache
+                       Representation (CCR)";
+        }
+        uses aspa-overall-records;
+      }
+    }
+  }
+}

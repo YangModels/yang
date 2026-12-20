@@ -1,0 +1,401 @@
+module ietf-adaptive-subscription {
+  yang-version 1.1;
+  namespace "urn:ietf:params:xml:ns:yang:ietf-adaptive-subscription";
+  prefix adaps;
+
+  import ietf-subscribed-notifications {
+    prefix sn;
+    reference
+      "RFC 8639: Subscription to YANG Notifications";
+  }
+  import ietf-yang-push {
+    prefix yp;
+    reference
+      "RFC 8641: Subscription to YANG Notifications for Datastore
+       Updates";
+  }
+  import ietf-yang-types {
+    prefix yang;
+    reference
+      "RFC 9911: Common YANG Data Types";
+  }
+  import ietf-system-capabilities {
+    prefix sysc;
+    reference
+      "RFC 9196: YANG Modules Describing Capabilities for
+       Systems and Datastore Update Notifications";
+  }
+  import ietf-notification-capabilities {
+    prefix notc;
+    reference
+      "RFC 9196: YANG Modules Describing Capabilities for
+       Systems and Datastore Update Notifications";
+  }
+
+  organization
+    "IETF NETCONF (Network Configuration) Working Group";
+  contact
+    "WG Web:   <https://datatracker.ietf.org/wg/netconf/>
+     WG List:  NETCONF <mailto:netconf@ietf.org>
+
+     Author:   Qin Wu
+               <mailto:bill.wu@huawei.com>
+     Author:   Peng Liu
+               <mailto:liupengyjy@chinamobile.com>
+     Author:   Qiufang Ma
+               <mailto:maqiufang1@huawei.com>
+     Author:   Wei Wang
+               <mailto:weiwang94@foxmail.com>
+     Author:   Zhixiong Niu
+               <mailto:Zhixiong.Niu@microsoft.com>";
+  description
+    "This module defines an experimental YANG module that
+     extends YANG-Push to enable the subscriber's adaptive
+     subscriptions to a publisher's event streams with various
+     different time periods to report updates.
+
+     Copyright (c) 2026 IETF Trust and the persons identified
+     as authors of the code.  All rights reserved.
+
+     Redistribution and use in source and binary forms, with
+     or without modification, is permitted pursuant to, and
+     subject to the license terms contained in, the Revised
+     BSD License set forth in Section 4.c of the IETF Trust's
+     Legal Provisions Relating to IETF Documents
+     (https://trustee.ietf.org/license-info).
+
+     All revisions of IETF and IANA published modules can be
+     found at the YANG Parameters registry group
+     (https://www.iana.org/assignments/yang-parameters).
+
+     This version of this YANG module is part of RFC 10086; see
+     the RFC itself for full legal notices.";
+
+  revision 2026-11-30 {
+    description
+      "Initial revision.";
+    reference
+      "RFC 10086: Adaptive Subscription to YANG Notifications";
+  }
+
+  feature adaptive-subscription {
+    description
+      "This feature indicates that adaptive subscriptions are
+       supported.";
+  }
+
+  identity adaptive-unsupported {
+    base sn:establish-subscription-error;
+    description
+      "Adaptive subscription is not supported for the targeted set
+       of objects that are selectable by the filter.";
+  }
+
+  identity xpath-evaluation-unsupported {
+    base sn:establish-subscription-error;
+    base sn:modify-subscription-error;
+    description
+      "Unable to parse the XPath evaluation criteria defined in
+       'eval-expression' because of a syntax error or some XPath
+       1.0 syntax not supported against the specific data node.";
+  }
+
+  identity evaluation-interval-unsupported {
+    base sn:establish-subscription-error;
+    base sn:modify-subscription-error;
+    description
+      "The requested XPath evaluation interval represented by
+       'eval-interval' is too short.  Hints suggesting alternative
+       intervals may be returned as supplementary information.";
+  }
+
+  identity multi-xpath-criteria-conflict {
+    base sn:establish-subscription-error;
+    base sn:modify-subscription-error;
+    description
+      "Multiple XPath evaluation criteria represented by
+       'eval-expression' are evaluated as a conflict.
+       That is, more than one condition expression is
+       evaluated to 'true'.";
+  }
+
+  grouping adaptive-subscription-modifiable {
+    description
+      "This grouping describes the datastore-specific adaptive
+       subscription conditions that can be changed during the
+       lifetime of the subscription.";
+    container adaptive-periodic {
+      description
+        "The publisher is requested to periodically notify the
+         receiver regarding the current values of the datastore
+         as defined by the selection filter.  The publisher supports
+         switching to different time periods adaptively based
+         on predefined condition expressions.";
+      list periodic {
+        key "name";
+        description
+          "A list of adaptive periods that define a push update
+           interval and trigger conditions to switch to the update
+           interval for sending an event record to the subscriber.";
+        leaf name {
+          type string;
+          description
+            "A name that uniquely identifies an adaptive period
+             within the same subscription.";
+        }
+        leaf eval-expression {
+          type yang:xpath1.0;
+          mandatory true;
+          description
+            "A standard XPath evaluation expression that is applied
+             against the targeted data node, which is used to
+             trigger/control the update interval switching within
+             the server.  The updates are only pushed at the
+             corresponding time period when the XPath expression
+             is evaluated to 'true'.
+
+             The expression is evaluated in the following XPath
+             context:
+             -  The set of namespace declarations is the set of
+                prefix and namespace pairs for all YANG modules
+                implemented by the server, where the prefix is the
+                YANG module name and the namespace is as defined by
+                the 'namespace' statement in the YANG module.
+
+             -  If the leaf is encoded in XML, all namespace
+                declarations in scope on the 'eval-expression' leaf
+                element are added to the set of namespace
+                declarations.  If a prefix found in the XML is
+                already present in the set of namespace
+                declarations, the namespace in the XML is used.
+
+             -  The set of variable bindings is empty.
+
+             -  The function library is the core function library
+                defined in XPath 1.0 and the functions defined in
+                Section 10 of RFC 7950.
+
+             -  The context node is the root node in the accessible
+                tree, which is the operational state data in the
+                server.";
+          reference
+            "XML Path Language (XPath) Version 1.0
+             (https://www.w3.org/TR/1999/REC-xpath-19991116)
+             RFC 7950: The YANG 1.1 Data Modeling Language,
+                       Section 10";
+        }
+        leaf eval-interval {
+          type yp:centiseconds;
+          description
+            "How often the XPath condition expression represented
+             by 'eval-expression' is evaluated to decide whether
+             to switch to another time period in units of 0.01
+             seconds.  If this parameter is not provided, it is set
+             with the minimum time interval that the server is able
+             to detect whenever changes to the targeted data node
+             occur.";
+        }
+        leaf period {
+          type yp:centiseconds;
+          mandatory true;
+          description
+            "Duration of time that should occur between periodic
+             push updates in units of 0.01 seconds.";
+        }
+        leaf anchor-time {
+          type yang:date-and-time;
+          description
+            "Designates a timestamp before or after which a series
+             of periodic push updates is determined.  The next
+             update will take place at a point in time that is a
+             multiple of a period from the 'anchor-time'.
+             For example, for an 'anchor-time' that is set for the
+             top of a particular minute and a time period of a
+             minute, updates will be sent at the top of every
+             minute that this subscription is active.";
+        }
+      }
+    }
+  }
+
+  augment "/sn:subscriptions/sn:subscription/yp:update-trigger" {
+    description
+      "This augmentation adds additional subscription parameters
+       that apply specifically to adaptive subscription.";
+    case adaptive-periodic {
+      if-feature "adaptive-subscription";
+      description
+        "The publisher is requested to periodically notify the
+         receiver regarding the current values of the datastore
+         as defined by the selection filter.  The periodicity of
+         these notifications is determined by adaptive criteria.";
+      uses adaptive-subscription-modifiable;
+    }
+  }
+
+  augment "/sn:establish-subscription/sn:input/yp:update-trigger" {
+    description
+      "This augmentation adds additional establish-subscription
+       parameters that apply specifically to datastore updates to
+       RPC input.";
+    case adaptive-periodic {
+      if-feature "adaptive-subscription";
+      description
+        "The publisher is requested to periodically notify the
+         receiver regarding the current values of the datastore
+         as defined by the selection filter.  The periodicity of
+         these notifications is determined by adaptive criteria.";
+      uses adaptive-subscription-modifiable;
+    }
+  }
+
+  augment "/sn:modify-subscription/sn:input/yp:update-trigger" {
+    description
+      "This augmentation adds additional modify-subscription
+       parameters that apply specifically to datastore updates to
+       RPC input.";
+    case adaptive-periodic {
+      if-feature "adaptive-subscription";
+      description
+        "The publisher is requested to periodically notify the
+         receiver regarding the current values of the datastore
+         as defined by the selection filter.  The periodicity of
+         these notifications is determined by adaptive criteria.";
+      uses adaptive-subscription-modifiable;
+    }
+  }
+
+  augment "/sn:subscription-started/yp:update-trigger" {
+    description
+      "This augmentation adds additional adaptive subscription
+       parameters to the notification that a subscription has
+       started.";
+    case adaptive-periodic {
+      if-feature "adaptive-subscription";
+      description
+        "The publisher is requested to periodically notify the
+         receiver regarding the current values of the datastore
+         as defined by the selection filter.  The periodicity of
+         these notifications is determined by adaptive criteria.";
+      uses adaptive-subscription-modifiable;
+    }
+  }
+
+  augment "/sn:subscription-modified/yp:update-trigger" {
+    description
+      "This augmentation adds additional adaptive subscription
+       parameters to the notification that a subscription has been
+       modified.";
+    case adaptive-periodic {
+      if-feature "adaptive-subscription";
+      description
+        "The publisher is requested to periodically notify the
+         receiver regarding the current values of the datastore
+         as defined by the selection filter.  The periodicity of
+         these notifications is determined by adaptive criteria.";
+      uses adaptive-subscription-modifiable;
+    }
+  }
+
+  notification adaptive-period-update {
+    if-feature "adaptive-subscription";
+    sn:subscription-state-notification;
+    description
+      "This notification is sent to indicate that an adaptive
+       subscription time period has been switched based on
+       its trigger condition.";
+    leaf id {
+      type sn:subscription-id;
+      description
+        "This references the subscription that drove the
+         notification to be sent.";
+    }
+    leaf period {
+      type yp:centiseconds;
+      mandatory true;
+      description
+        "New duration of time that should occur between periodic
+         push updates in units of 0.01 seconds.";
+    }
+    leaf period-update-time {
+      type yang:date-and-time;
+      description
+        "The timestamp when the server switched to another time
+         period because the evaluated 'eval-expression' result
+         changed.";
+    }
+    anydata satisfied-criteria-data {
+      description
+        "The corresponding instance nodes and values specified in
+         'eval-expression' that satisfied the condition and thus
+         triggered the update interval switching within the server.";
+    }
+    uses yp:datastore-criteria {
+      refine "selection-filter/within-subscription" {
+        description
+          "Specifies the selection filter and where it originated
+           from.  If the 'selection-filter-ref' is populated, the
+           filter in the subscription came from the 'filters'
+           container.  Otherwise, it is populated in-line as part
+           of the subscription itself.";
+      }
+    }
+  }
+
+  grouping adaptive-subscription-capabilities {
+    description
+      "Capabilities related to adaptive subscription and
+       notification.";
+    typedef notification-support {
+      type bits {
+        bit config-changes {
+          description
+            "The publisher is capable of sending
+             notifications for 'config true' nodes for the
+             relevant scope and subscription type.";
+        }
+        bit state-changes {
+          description
+            "The publisher is capable of sending
+             notifications for 'config false' nodes for the
+             relevant scope and subscription type.";
+        }
+      }
+      description
+        "Type for defining whether 'adaptive' notifications are
+         supported for all data nodes, 'config false' data nodes,
+         'config true' data nodes, or no data nodes.
+
+         The bits config-changes or state-changes have no effect
+         when they are set for a datastore or for a set of nodes
+         that does not contain nodes with the indicated config
+         value.  In those cases, the effect is the same as if no
+         support were declared.  One example of this is indicating
+         support for state-changes for a candidate datastore that
+         has no effect.";
+    }
+
+    leaf adaptive-notifications-supported {
+      type notification-support;
+      description
+        "Specifies whether the publisher is capable of sending
+         'adaptive' notifications for the selected data nodes,
+         including any subtrees that may exist below them.";
+    }
+  }
+
+  augment "/sysc:system-capabilities"
+        + "/notc:subscription-capabilities" {
+    description
+      "Add system-level capabilities of adaptive subscription.";
+    uses adaptive-subscription-capabilities;
+  }
+
+  augment
+    "/sysc:system-capabilities/sysc:datastore-capabilities/"
+  + "sysc:per-node-capabilities/notc:subscription-capabilities" {
+    description
+      "Add node-level capabilities of adaptive subscription.";
+    uses adaptive-subscription-capabilities;
+  }
+}
