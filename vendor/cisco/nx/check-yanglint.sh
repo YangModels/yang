@@ -12,7 +12,7 @@
 #
 platform_dir="vendor/cisco/nx"
 
-to_check='10.3-11'
+to_check='10.7-1'
 debug=1
 
 checkDir () {
